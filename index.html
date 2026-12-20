@@ -3,10 +3,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ふたり麻雀</title>
 <meta name="description" content="スマホ2台で遊ぶ二人用のリーチ麻雀ゲーム。それぞれのスマホに自分の手牌が出て、ポン・チー・カン・リーチ・ツモ・ロンをボタンで操作する。初心者向けに、テンパイまでの枚数、おすすめの捨て牌、待ち牌、役の有無のヒントと役一覧がつく。緑の卓にドット文字の牌が並ぶ見た目で、CPUを相手にひとりで練習もできる。">
+<script>window.addEventListener('error',function(e){try{var d=document.getElementById('errBox');if(!d){d=document.createElement('div');d.id='errBox';d.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:99;background:#b00020;color:#fff;font:14px/1.4 sans-serif;padding:10px;white-space:pre-wrap';document.body&&document.body.appendChild(d)}d.textContent+='エラー: '+(e.message||e)+' ('+(e.lineno||'')+')\n'}catch(_){}});</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--felt:light-dark(#1d6a48,#113a29);--felt2:light-dark(#165238,#0b2a1d);--ink:#f4f1e4;--dim:#b9d3c4;--tileC:#fbf7ea;--edge:#d4c79f;--back:#d08a26;--acc:#ffd23f;--bw:min(calc((100vw - 22px)/14.6),46px)}
+:root{color-scheme:dark;--felt:#1d6a48;--felt2:#165238;--ink:#f4f1e4;--dim:#b9d3c4;--tileC:#fbf7ea;--edge:#d4c79f;--back:#d08a26;--acc:#ffd23f;--bw:min(calc((100vw - 22px)/14.6),46px)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--felt);color:var(--ink);font:16px/1.5 'DotGothic16',system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
@@ -22,7 +23,7 @@ button:disabled{opacity:.45}
 #top b{font-size:18px;white-space:nowrap}#rinfo{flex:1;font-size:13px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #top button{min-height:36px;padding:0 10px;font-size:14px}
 </style>
-<header id="top"><b>ふたり麻雀</b><span id="rinfo"></span><button id="helpB">役一覧</button><button id="menuB" hidden>ロビー</button></header>
+<header id="top"><b>ふたり麻雀</b><small style="opacity:.5;font-size:11px">v2</small><span id="rinfo"></span><button id="helpB">役一覧</button><button id="menuB" hidden>ロビー</button></header>
 
 <style>
 #lobby{max-width:620px;margin:0 auto;padding:16px}
@@ -188,8 +189,6 @@ label.rad{display:inline-flex;gap:6px;align-items:center;min-height:44px;margin-
   <button class="big" id="helpX">閉じる</button>
 </div></div>
 
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 {
 //ENGINE START
@@ -516,6 +515,10 @@ $('#helpX').onclick=()=>{$('#help').hidden=true};
 $('#help').onclick=e=>{if(e.target.id==='help')$('#help').hidden=true};
 
 // ---- network (PeerJS) ----
+const VER='2';
+function loadLib(src){return new Promise((res,rej)=>{const e=document.createElement('script');e.src=src;e.async=true;e.onload=res;e.onerror=rej;document.head.appendChild(e)})}
+const libsP=Promise.all([loadLib('https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js'),loadLib('https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js')]).catch(()=>{});
+async function libs(){netMsg('準備中…');await Promise.race([libsP,new Promise(r=>setTimeout(r,15000))]);return !!window.Peer}
 let peer=null,conn=null;
 const PFX='futari-mj-';
 const newCode=()=>{const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=new Uint32Array(6);crypto.getRandomValues(r);return [...r].map(x=>c[x%c.length]).join('')};
@@ -543,8 +546,8 @@ function wire(c){
 }
 function netMsg(t){const a=$('#hostSt'),b=$('#joinSt');if(a)a.textContent=t;if(b)b.textContent=t;lastNet=t}
 let lastNet='',joining=null,hostCode=LS.get('mj2-host')||null;
-function startHost(code,retry=0){
-  if(!window.Peer){netMsg('通信の部品を読み込めませんでした。電波を確認してください。');return}
+async function startHost(code,retry=0){
+  if(!(await libs())){netMsg('通信の部品を読み込めませんでした。電波を確認してください。');return}
   try{peer&&peer.destroy()}catch(e){}
   peer=new Peer(PFX+code);
   peer.on('open',()=>{netMsg(S&&mode==='host'?'相手の再接続を待っています…':'相手を待っています…')});
@@ -552,9 +555,9 @@ function startHost(code,retry=0){
   peer.on('error',e=>{if(e.type==='unavailable-id'&&retry<5){setTimeout(()=>startHost(code,retry+1),3000);netMsg('準備中…')}else if(e.type==='network'||e.type==='server-error'||e.type==='socket-error'){netMsg('サーバーにつながりません。少し待って再読み込みしてください。')}});
   peer.on('disconnected',()=>{try{peer.reconnect()}catch(e){}});
 }
-function joinRoom(code){
+async function joinRoom(code){
   code=String(code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(code.length!==6){netMsg('コードは6文字です');return}
-  if(!window.Peer){netMsg('通信の部品を読み込めませんでした。');return}
+  if(!(await libs())){netMsg('通信の部品を読み込めませんでした。電波を確認して再読み込みしてください。');return}
   joining=code;LS.set('mj2-join',code);netMsg('つないでいます…');
   try{peer&&peer.destroy()}catch(e){}
   peer=new Peer();
@@ -566,9 +569,9 @@ function joinRoom(code){
   clearInterval(window._rj);window._rj=setInterval(()=>{if(joining&&!conn&&peer&&peer.open){const c=peer.connect(PFX+code,{reliable:true});wire(c)}},6000);
 }
 function showQR(code){
-  const url=location.origin+location.pathname+'#j='+code;
+  const url=location.origin+location.pathname+'?v='+VER+'#j='+code;
   $('#qrBox').hidden=false;$('#codeT').textContent=code;$('#qr').innerHTML='';
-  try{new QRCode($('#qr'),{text:url,width:200,height:200,correctLevel:QRCode.CorrectLevel.M})}catch(e){$('#qr').textContent=url}
+  libsP.then(()=>{try{new QRCode($('#qr'),{text:url,width:200,height:200,correctLevel:QRCode.CorrectLevel.M})}catch(e){$('#qr').textContent=url}})
 }
 $('#hostB').onclick=()=>{hostCode=newCode();LS.set('mj2-host',hostCode);showQR(hostCode);startHost(hostCode)};
 $('#codeB').onclick=()=>joinRoom($('#codeIn').value);
